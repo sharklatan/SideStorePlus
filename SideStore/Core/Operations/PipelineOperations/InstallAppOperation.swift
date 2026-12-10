@@ -254,16 +254,11 @@ final class InstallAppOperation: BasePipelineOperation<InstallAppOperationContex
                 let storeAppInContext = backgroundContext.object(with: storeApp.objectID) as? StoreApp
                 installedApp.storeApp = storeAppInContext
                 
-                if let contextTrack = self.context.releaseTrack {
-                    // Core Data relationships must use objects from the destination context.
-                    // Needs proper testing with source-based updates and legacy installed apps.
-                    let trackInContext = backgroundContext.object(with: contextTrack.objectID) as? ReleaseTrack
-                    installedApp.releaseTrack = trackInContext
-                } else if installedApp.releaseTrack == nil {
-                    // 2. Backward compatibility: if track was empty, initialize it with the store's active track
-                    if let trackEntity = storeAppInContext?.latestSupportedVersion?.releaseTrack {
-                        installedApp.releaseTrack = trackEntity
-                    }
+                // Always use the release track belonging to the StoreApp re-fetched in
+                // backgroundContext. Never assign the operation context's managed object here.
+                // Needs proper testing with source-based updates and legacy installed apps.
+                if let trackEntity = storeAppInContext?.latestSupportedVersion?.releaseTrack {
+                    installedApp.releaseTrack = trackEntity
                 }
             }
             // update alternate icon

@@ -294,11 +294,11 @@ public class DatabaseManager: @unchecked Sendable
                 } while(false)
                 
                 installedApp.storeApp = storeApp
-                // Persist the release track for newly created self-app entries
-                if installedApp.releaseTrack == nil,
-                   let trackEntity = storeApp.latestSupportedVersion?.releaseTrack {
-                    installedApp.releaseTrack = trackEntity
-                }
+                // The embedded SideStore/LiveContainer self-app is reconciled from
+                // the local binary here. Do not assign releaseTrack from the source:
+                // this path can expose a ReleaseTrack managed by a different Core
+                // Data context and crash during startup. Source-based installs and
+                // updates persist their track in InstallAppOperation instead.
             }
             
             /* App Extensions */

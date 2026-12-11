@@ -226,7 +226,20 @@ public class DatabaseManager: @unchecked Sendable
             
             // Make sure to always update source URL to be current.
             try! altStoreSource.setSourceURL(Source.altStoreSourceURL)
-            
+
+            // Keep the Sharklatan Plus source bundled in this fork. It is created
+            // automatically and, like the official source, is not user-removable.
+            let plusSource: Source
+            if let source = Source.fetchSharklatanPlusSource(in: context)
+            {
+                plusSource = source
+            }
+            else
+            {
+                plusSource = Source.makeSharklatanPlusSource(in: context)
+            }
+            try! plusSource.setSourceURL(Source.sharklatanPlusSourceURL)
+
             let storeApp: StoreApp
             
             if let app = StoreApp.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(StoreApp.bundleIdentifier), StoreApp.altstoreAppID), in: context)

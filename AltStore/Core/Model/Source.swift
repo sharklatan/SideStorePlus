@@ -18,6 +18,8 @@ public extension Source
     
     // normalized url is the source identifier (or) p-key!
     static let altStoreIdentifier = try! Source.sourceID(from: altStoreSourceURL)
+    static let sharklatanPlusSourceURL = AppConstants.Sources.sharklatanPlusSourceURL
+    static let sharklatanPlusIdentifier = try! Source.sourceID(from: sharklatanPlusSourceURL)
 }
 
  public extension Source
@@ -369,6 +371,21 @@ public extension Source
         return source
     }
     
+    class func makeSharklatanPlusSource(in context: NSManagedObjectContext) -> Source
+    {
+        let source = Source(context: context)
+        source.name = "LiveContainerPlus + SideStorePlus"
+        source.groupID = Source.altStoreGroupIdentifier
+        source.identifier = Source.sharklatanPlusIdentifier
+        try! source.setSourceURL(Source.sharklatanPlusSourceURL)
+        return source
+    }
+
+    class func fetchSharklatanPlusSource(in context: NSManagedObjectContext) -> Source?
+    {
+        return Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), Source.sharklatanPlusIdentifier), in: context)
+    }
+
     class func fetchAltStoreSource(in context: NSManagedObjectContext) -> Source?
     {
         let source = Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), Source.altStoreIdentifier), in: context)

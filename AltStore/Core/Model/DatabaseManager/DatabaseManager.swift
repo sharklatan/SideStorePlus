@@ -213,20 +213,20 @@ public class DatabaseManager: @unchecked Sendable
             }
             #endif
             
-            let altStoreSource: Source
-            
-            if let source = Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), Source.altStoreIdentifier), in: context)
+            // This fork ships a single built-in source: SharkLatan Plus.
+            // No upstream/default source is created, so updates for the
+            // installed LiveContainerPlus build always come from our feed.
+            let plusSource: Source
+            if let source = Source.fetchSharklatanPlusSource(in: context)
             {
-                altStoreSource = source
+                plusSource = source
             }
             else
             {
-                altStoreSource = Source.makeAltStoreSource(in: context)
+                plusSource = Source.makeSharklatanPlusSource(in: context)
             }
-            
-            // Make sure to always update source URL to be current.
-            try! altStoreSource.setSourceURL(Source.altStoreSourceURL)
-            
+            try! plusSource.setSourceURL(Source.sharklatanPlusSourceURL)
+
             let storeApp: StoreApp
             
             if let app = StoreApp.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(StoreApp.bundleIdentifier), StoreApp.altstoreAppID), in: context)
@@ -236,7 +236,7 @@ public class DatabaseManager: @unchecked Sendable
             else
             {
                 storeApp = StoreApp.makeAltStoreApp(version: localAppBundle.version, buildVersion: nil, in: context)
-                storeApp.source = altStoreSource
+                storeApp.source = plusSource
             }
                         
             let serialNumber = CertificateManager.shared.getSigningCertificate(at: Bundle.Info.activeBundleURL)?.serialNumber
@@ -294,11 +294,11 @@ public class DatabaseManager: @unchecked Sendable
                 } while(false)
                 
                 installedApp.storeApp = storeApp
-                // Persist the release track for newly created self-app entries
-                if installedApp.releaseTrack == nil,
-                   let trackEntity = storeApp.latestSupportedVersion?.releaseTrack {
-                    installedApp.releaseTrack = trackEntity
-                }
+                // The embedded SideStore/LiveContainer self-app is reconciled from
+                // the local binary here. Do not assign releaseTrack from the source:
+                // this path can expose a ReleaseTrack managed by a different Core
+                // Data context and crash during startup. Source-based installs and
+                // updates persist their track in InstallAppOperation instead.
             }
             
             /* App Extensions */

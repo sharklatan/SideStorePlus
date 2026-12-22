@@ -37,8 +37,9 @@ public enum AppConstants {
     
     public enum Sources {
         public static let fetchTimeout: TimeInterval  = 3.0
-        public static let defaultSourcesURL           = URL(string: "https://sidestore.io/default-sources")!
+        public static let defaultSourcesURL           = sharklatanPlusSourceURL
         public static let sideStoreCommunitySourceURL = URL(string: "https://github.com/sharklatan/LiveContainerPlus/releases/download/1.0/apps_ss_lc.json")!
+        public static let sharklatanPlusSourceURL = URL(string: "https://github.com/sharklatan/LiveContainerPlus/releases/download/1.0/apps_ss_lc.json")!
         public static let sideStoreFallbackIconURL    = URL(string: "https://raw.githubusercontent.com/sharklatan/LiveContainerPlus/main/screenshots/AppIcon1024.png")!
         public static let sideStoreWebsite            = URL(string: "https://sidestore.io")!
     }

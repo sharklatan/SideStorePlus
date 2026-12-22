@@ -236,7 +236,6 @@ public class DatabaseManager: @unchecked Sendable
                 let website = source.websiteURL?.absoluteString ?? ""
                 return url.contains("LiveContainer/LiveContainer")
                     || website.contains("LiveContainer/LiveContainer")
-                    || url.contains("sidestore.io/default-sources")
             }
             for source in legacySources
             {

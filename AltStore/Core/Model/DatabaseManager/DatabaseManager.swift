@@ -213,24 +213,22 @@ public class DatabaseManager: @unchecked Sendable
             }
             #endif
             
-            // This fork ships a single built-in source: SharkLatan Plus.
-            // No upstream/default source is created, so updates for the
-            // installed LiveContainerPlus build always come from our feed.
-            let plusSource: Source
-            if let source = Source.fetchSharklatanPlusSource(in: context)
+            let altStoreSource: Source
+            
+            if let source = Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), Source.altStoreIdentifier), in: context)
             {
-                plusSource = source
+                altStoreSource = source
             }
             else
             {
-                plusSource = Source.makeSharklatanPlusSource(in: context)
+                altStoreSource = Source.makeAltStoreSource(in: context)
             }
-            try! plusSource.setSourceURL(Source.sharklatanPlusSourceURL)
+            
+            // Make sure to always update source URL to be current.
+            try! altStoreSource.setSourceURL(Source.altStoreSourceURL)
 
-            // Overwrite installs preserve the app container, so existing users can
-            // still have the legacy upstream source in Core Data. Purge it and
-            // rebind our own StoreApp to the Plus source so updates always come
-            // from SharkLatan's feed (never from LiveContainer/LiveContainer).
+            // Purge leftover upstream LiveContainer source from older installs,
+            // then rebind the self-app StoreApp to our built-in Plus source.
             let legacySources = Source.all(in: context).filter { source in
                 let url = source.sourceURL.absoluteString
                 let website = source.websiteURL?.absoluteString ?? ""
@@ -243,7 +241,7 @@ public class DatabaseManager: @unchecked Sendable
                 {
                     if app.bundleIdentifier == StoreApp.altstoreAppID
                     {
-                        app.source = plusSource
+                        app.source = altStoreSource
                     }
                     else
                     {
@@ -251,20 +249,6 @@ public class DatabaseManager: @unchecked Sendable
                     }
                 }
                 context.delete(source)
-            }
-
-            // Deduplicate leftover self-app StoreApp records from the official feed.
-            let selfApps = StoreApp.all(satisfying: NSPredicate(format: "%K == %@", #keyPath(StoreApp.bundleIdentifier), StoreApp.altstoreAppID), in: context)
-            if selfApps.count > 1
-            {
-                let keeper = selfApps.first(where: { $0.sourceIdentifier == plusSource.identifier && $0.installedApp != nil })
-                    ?? selfApps.first(where: { $0.installedApp != nil })
-                    ?? selfApps[0]
-                keeper.source = plusSource
-                for app in selfApps where app != keeper
-                {
-                    context.delete(app)
-                }
             }
             try context.save()
 
@@ -277,7 +261,7 @@ public class DatabaseManager: @unchecked Sendable
             else
             {
                 storeApp = StoreApp.makeAltStoreApp(version: localAppBundle.version, buildVersion: nil, in: context)
-                storeApp.source = plusSource
+                storeApp.source = altStoreSource
             }
                         
             let serialNumber = CertificateManager.shared.getSigningCertificate(at: Bundle.Info.activeBundleURL)?.serialNumber

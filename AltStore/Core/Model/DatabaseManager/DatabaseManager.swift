@@ -219,6 +219,12 @@ public class DatabaseManager: @unchecked Sendable
             {
                 altStoreSource = source
             }
+            else if let plusVariant = Source.all(in: context).first(where: { $0.isBuiltInPlusSource })
+            {
+                // Older installs may have added our Plus feed under a URL variant.
+                // Reuse that source and normalize it to the built-in canonical URL.
+                altStoreSource = plusVariant
+            }
             else
             {
                 altStoreSource = Source.makeAltStoreSource(in: context)

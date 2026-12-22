@@ -152,7 +152,7 @@ private extension SourcesViewController
             let source = self.dataSource.item(at: indexPath)
             var actions: [UIContextualAction] = []
             
-            if source.identifier != Source.altStoreIdentifier
+            if !source.isBuiltInPlusSource
             {
                 // Prevent users from removing AltStore source.
                 
@@ -284,7 +284,7 @@ private extension SourcesViewController
             let accessibilityLabel = source.name + "\n" + text + ".\n" + numberOfAppsText
             cell.bannerView.accessibilityLabel = accessibilityLabel
                         
-            if source.identifier != Source.altStoreIdentifier
+            if !source.isBuiltInPlusSource
             {
                 cell.accessories = [.delete(displayed: .whenEditing)]
             }
@@ -422,7 +422,7 @@ private extension SourcesViewController
     func update()
     {
         let sources = self.dataSource.fetchedResultsController.fetchedObjects ?? []
-        let hasOtherSources = sources.contains { $0.identifier != Source.altStoreIdentifier }
+        let hasOtherSources = sources.contains { !$0.isBuiltInPlusSource }
         
         if !hasOtherSources
         {

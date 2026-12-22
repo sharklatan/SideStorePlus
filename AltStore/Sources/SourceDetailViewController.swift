@@ -149,7 +149,7 @@ class SourceDetailViewController: HeaderContentViewController<SourceHeaderView, 
     {
         super.update()
         
-        if self.source.identifier == Source.altStoreIdentifier
+        if self.source.isBuiltInPlusSource
         {
             // Users can't remove default AltStore source, so hide buttons.
             self.navigationBarButton.isHidden = true

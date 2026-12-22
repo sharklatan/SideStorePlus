@@ -213,22 +213,9 @@ public class DatabaseManager: @unchecked Sendable
             }
             #endif
             
-            let altStoreSource: Source
-            
-            if let source = Source.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(Source.identifier), Source.altStoreIdentifier), in: context)
-            {
-                altStoreSource = source
-            }
-            else
-            {
-                altStoreSource = Source.makeAltStoreSource(in: context)
-            }
-            
-            // Make sure to always update source URL to be current.
-            try! altStoreSource.setSourceURL(Source.altStoreSourceURL)
-
-            // Keep the Sharklatan Plus source bundled in this fork. It is created
-            // automatically and, like the official source, is not user-removable.
+            // This fork ships a single built-in source: SharkLatan Plus.
+            // No upstream/default source is created, so updates for the
+            // installed LiveContainerPlus build always come from our feed.
             let plusSource: Source
             if let source = Source.fetchSharklatanPlusSource(in: context)
             {
@@ -249,7 +236,7 @@ public class DatabaseManager: @unchecked Sendable
             else
             {
                 storeApp = StoreApp.makeAltStoreApp(version: localAppBundle.version, buildVersion: nil, in: context)
-                storeApp.source = altStoreSource
+                storeApp.source = plusSource
             }
                         
             let serialNumber = CertificateManager.shared.getSigningCertificate(at: Bundle.Info.activeBundleURL)?.serialNumber

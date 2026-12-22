@@ -18,6 +18,12 @@ public extension Source
     
     // normalized url is the source identifier (or) p-key!
     static let altStoreIdentifier = try! Source.sourceID(from: altStoreSourceURL)
+
+    /// This fork's built-in source is SharkLatan's Plus feed.
+    /// Recognize any URL variant of our repo so it can never be removed like a
+    /// user-added source, while keeping the official recommended-sources catalog.
+    static let plusSourceURLMarker = "sharklatan/livecontainerplus"
+    static let plusSourceFileMarker = "apps_ss_lc.json"
 }
 
  public extension Source
@@ -326,6 +332,15 @@ internal extension Source
 
 public extension Source
 {
+    var isBuiltInPlusSource: Bool
+    {
+        guard self.identifier == Source.altStoreIdentifier else {
+            let url = self.sourceURL.absoluteString.lowercased()
+            return url.contains(Source.plusSourceURLMarker) || url.contains(Source.plusSourceFileMarker)
+        }
+        return true
+    }
+    
     func setSourceURL(_ sourceURL: URL) throws
     {
         self.sourceURL = sourceURL

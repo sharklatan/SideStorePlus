@@ -227,6 +227,48 @@ public class DatabaseManager: @unchecked Sendable
             }
             try! plusSource.setSourceURL(Source.sharklatanPlusSourceURL)
 
+            // Overwrite installs preserve the app container, so existing users can
+            // still have the legacy upstream source in Core Data. Purge it and
+            // rebind our own StoreApp to the Plus source so updates always come
+            // from SharkLatan's feed (never from LiveContainer/LiveContainer).
+            let legacySources = Source.all(in: context).filter { source in
+                let url = source.sourceURL.absoluteString
+                let website = source.websiteURL?.absoluteString ?? ""
+                return url.contains("LiveContainer/LiveContainer")
+                    || website.contains("LiveContainer/LiveContainer")
+                    || url.contains("sidestore.io/default-sources")
+            }
+            for source in legacySources
+            {
+                for app in source.apps
+                {
+                    if app.bundleIdentifier == StoreApp.altstoreAppID
+                    {
+                        app.source = plusSource
+                    }
+                    else
+                    {
+                        context.delete(app)
+                    }
+                }
+                context.delete(source)
+            }
+
+            // Deduplicate leftover self-app StoreApp records from the official feed.
+            let selfApps = StoreApp.all(satisfying: NSPredicate(format: "%K == %@", #keyPath(StoreApp.bundleIdentifier), StoreApp.altstoreAppID), in: context)
+            if selfApps.count > 1
+            {
+                let keeper = selfApps.first(where: { $0.sourceIdentifier == plusSource.identifier && $0.installedApp != nil })
+                    ?? selfApps.first(where: { $0.installedApp != nil })
+                    ?? selfApps[0]
+                keeper.source = plusSource
+                for app in selfApps where app != keeper
+                {
+                    context.delete(app)
+                }
+            }
+            try context.save()
+
             let storeApp: StoreApp
             
             if let app = StoreApp.first(satisfying: NSPredicate(format: "%K == %@", #keyPath(StoreApp.bundleIdentifier), StoreApp.altstoreAppID), in: context)

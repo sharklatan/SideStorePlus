@@ -233,26 +233,21 @@ public class DatabaseManager: @unchecked Sendable
             // Make sure to always update source URL to be current.
             try! altStoreSource.setSourceURL(Source.altStoreSourceURL)
 
-            // Purge leftover upstream LiveContainer source from older installs,
-            // then rebind the self-app StoreApp to our built-in Plus source.
+            // Purge leftover upstream LiveContainer source from older installs.
+            // Never rebind apps to a Source that is being deleted (that produced
+            // cross-context relationship crashes on launch).
             let legacySources = Source.all(in: context).filter { source in
-                let url = source.sourceURL.absoluteString
-                let website = source.websiteURL?.absoluteString ?? ""
-                return url.contains("LiveContainer/LiveContainer")
-                    || website.contains("LiveContainer/LiveContainer")
+                guard source.objectID != altStoreSource.objectID else { return false }
+                let url = source.sourceURL.absoluteString.lowercased()
+                let website = source.websiteURL?.absoluteString.lowercased() ?? ""
+                return url.contains("livecontainer/livecontainer")
+                    || website.contains("livecontainer/livecontainer")
             }
             for source in legacySources
             {
                 for app in source.apps
                 {
-                    if app.bundleIdentifier == StoreApp.altstoreAppID
-                    {
-                        app.source = altStoreSource
-                    }
-                    else
-                    {
-                        context.delete(app)
-                    }
+                    context.delete(app)
                 }
                 context.delete(source)
             }

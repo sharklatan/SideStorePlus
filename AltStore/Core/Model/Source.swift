@@ -23,7 +23,6 @@ public extension Source
     /// Recognize any URL variant of our repo so it can never be removed like a
     /// user-added source, while keeping the official recommended-sources catalog.
     static let plusSourceURLMarker = "sharklatan/livecontainerplus"
-    static let plusSourceFileMarker = "apps_ss_lc.json"
 }
 
  public extension Source
@@ -336,7 +335,7 @@ public extension Source
     {
         guard self.identifier == Source.altStoreIdentifier else {
             let url = self.sourceURL.absoluteString.lowercased()
-            return url.contains(Source.plusSourceURLMarker) || url.contains(Source.plusSourceFileMarker)
+            return url.contains(Source.plusSourceURLMarker)
         }
         return true
     }

@@ -332,6 +332,9 @@ struct AnisetteServersView: View {
                             selectedServerURL = item.address
                             UserDefaults.standard.menuAnisetteURL = item.address
                             UserDefaults.standard.synchronize()
+                            Task {
+                                await AnisetteConfigManager.shared.fetchFreshFromServer(serverURL: item.address)
+                            }
                         } label: {
                             HStack(spacing: 12) {
                                 Text("#\(index + 1)")

@@ -93,6 +93,22 @@ public actor AnisetteConfigManager {
         }
     }
     
+    /// Fetch the active profile from a server's v3 client_info endpoint and cache it.
+    /// Called automatically when the user selects a server so the headers view is
+    /// always in sync without requiring a manual Fetch tap.
+    public func fetchFreshFromServer(serverURL: String) async {
+        guard let base = URL(string: serverURL.trimmingCharacters(in: CharacterSet(charactersIn: "/"))) else { return }
+        let endpoint = base.appendingPathComponent("v3").appendingPathComponent("client_info")
+        var request = URLRequest(url: endpoint)
+        request.timeoutInterval = 10
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        guard let (data, response) = try? await URLSession.shared.data(for: request),
+              let http = response as? HTTPURLResponse,
+              (200..<300).contains(http.statusCode),
+              let json = try? JSONSerialization.jsonObject(with: data) as? [String: String] else { return }
+        saveServerHeaders(json)
+    }
+
     public func loadServerHeaders() -> [String: String] {
         if let data = try? Data(contentsOf: serverHeadersFileURL),
            let headers = try? Foundation.JSONDecoder().decode([String: String].self, from: data) {

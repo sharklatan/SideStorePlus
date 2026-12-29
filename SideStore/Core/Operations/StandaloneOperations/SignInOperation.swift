@@ -144,9 +144,9 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
     
     private static func isEnvironmentMismatch(_ error: Error) -> Bool {
         if let portalError = error as? DeveloperPortalError,
-           case .environmentMismatch = portalError { return true }
+           case DeveloperPortalError.environmentMismatch = portalError { return true }
         if let serverError = error as? ServerError,
-           case .underlyingError(let code, _) = serverError,
+           case ServerError.underlyingError(let code, _) = serverError,
            code == GrandSlamAuthErrorCodes.environmentMismatch { return true }
         return false
     }

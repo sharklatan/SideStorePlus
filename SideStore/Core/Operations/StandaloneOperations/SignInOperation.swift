@@ -142,64 +142,33 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
         }
     }
     
-    private static func isEnvironmentMismatch(_ error: Error) -> Bool {
-        if let portalError = error as? DeveloperPortalError,
-           case .environmentMismatch = portalError { return true }
-        if let serverError = error as? ServerError,
-           case .underlyingError(let code, _) = serverError,
-           code == GrandSlamAuthErrorCodes.environmentMismatch { return true }
-        return false
-    }
-
     private func signIn(appleID: String, password: String) async throws -> (ALTAccount, ALTAppleAPISession) {
         self.appleIDEmailAddress = appleID
-
+        
+        let anisetteData = try await self.getAnisetteData()
         let handler = self.signInHandler
+        
         let xcodeVersion = await AnisetteConfigManager.shared.resolvedXcodeVersion()
-        // Apple may reject a freshly provisioned ADI with -29004; discard it and
-        // reprovision instead of retrying the same rejected identity.
-        let maxEnvironmentMismatchRetries = 8
 
-        for attempt in 0...maxEnvironmentMismatchRetries {
-            if self.isCancelled { throw OperationError.cancelled }
-
-            let anisetteData = try await self.getAnisetteData()
-            do {
-                let (account, session) = try await AuthManager.shared.signIn(
-                    appleID: appleID,
-                    password: password,
-                    anisetteData: anisetteData,
-                    xcodeVersion: xcodeVersion,
-                    accountRepairHandler: { url, message in
-                        await handler.accountRepair(url: url, message: message)
-                    },
-                    verificationHandler: { request in
-                        try await handler.verificationCode(for: request)
-                    }
-                )
-
-                AuthManager.shared.adsid = session.dsid
-                AuthManager.shared.xcodeToken = session.authToken
-                AuthManager.shared.currentAppleID = appleID
-                AuthManager.shared.password = password
-
-                return (account, session)
-            } catch {
-                guard Self.isEnvironmentMismatch(error), attempt < maxEnvironmentMismatchRetries else {
-                    throw error
-                }
-                self.debugLog("[SignInOperation] -29004 environment mismatch (attempt \(attempt + 1)/\(maxEnvironmentMismatchRetries)): clearing ADI state and reprovisioning...")
-                // Same public action as manual "Reset adi.pb" with "Keep Headers"
-                // checked, without the confirmation dialog: clears adi.pb + cache,
-                // preserves certificate, device identifier and header configs.
-                await AuthManager.shared.signOut(
-                    keepCertificate: true,
-                    keepAnisetteData: false,
-                    keepAnisetteHeaders: true
-                )
+        let (account, session) = try await AuthManager.shared.signIn(
+            appleID: appleID,
+            password: password,
+            anisetteData: anisetteData,
+            xcodeVersion: xcodeVersion,
+            accountRepairHandler: { url, message in
+                await handler.accountRepair(url: url, message: message)
+            },
+            verificationHandler: { request in
+                try await handler.verificationCode(for: request)
             }
-        }
-        throw DeveloperPortalError.environmentMismatch(cause: "Exhausted ADI reprovisioning attempts")
+        )
+        
+        AuthManager.shared.adsid = session.dsid
+        AuthManager.shared.xcodeToken = session.authToken
+        AuthManager.shared.currentAppleID = appleID
+        AuthManager.shared.password = password
+        
+        return (account, session)
     }
 
 

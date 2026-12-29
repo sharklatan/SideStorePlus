@@ -156,14 +156,30 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
 
         let handler = self.signInHandler
         let xcodeVersion = await AnisetteConfigManager.shared.resolvedXcodeVersion()
+        // Previous behavior comments retained for traceability:
         // Apple may reject a freshly provisioned ADI with -29004; discard it and
         // reprovision instead of retrying the same rejected identity.
+        // Equivalent to manual "Reset adi.pb" with "Keep Headers" checked:
+        // clear only ADI blob + cache, preserving identifier and header configs.
+        // Do NOT call signOut here: credentials are needed for this attempt.
+        // Reprovisioning is opt-in. Each -29004 retry now resets the complete local
+        // Anisette state, matching iLoader's reset_anisette_state behavior.
         let maxEnvironmentMismatchRetries = UserDefaults.standard.autoReprovisionOnEnvironmentMismatch ? 8 : 0
+        var environmentMismatchRetries = 0
+        var anisetteResyncAttempts = 0
+        var resyncedAnisetteData: ALTAnisetteData?
 
-        for attempt in 0...maxEnvironmentMismatchRetries {
+        while true {
             if self.isCancelled { throw OperationError.cancelled }
 
-            let anisetteData = try await self.getAnisetteData()
+            let anisetteData: ALTAnisetteData
+            if let resyncedAnisetteData {
+                anisetteData = resyncedAnisetteData
+                resyncedAnisetteData = nil
+            } else {
+                anisetteData = try await self.getAnisetteData()
+            }
+
             do {
                 let (account, session) = try await AuthManager.shared.signIn(
                     appleID: appleID,
@@ -182,21 +198,39 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
                 AuthManager.shared.xcodeToken = session.authToken
                 AuthManager.shared.currentAppleID = appleID
                 AuthManager.shared.password = password
-
                 return (account, session)
             } catch {
-                guard Self.isEnvironmentMismatch(error), attempt < maxEnvironmentMismatchRetries else {
+                if let portalError = error as? DeveloperPortalError,
+                   case DeveloperPortalError.anisetteResyncRequired(let sim) = portalError,
+                   anisetteResyncAttempts < 1 {
+                    anisetteResyncAttempts += 1
+                    self.debugLog("[SignInOperation] hsc 434: resyncing Anisette and retrying o=init")
+                    resyncedAnisetteData = try await AnisetteProvider.resyncRemote(sim: sim)
+                    continue
+                }
+
+                guard Self.isEnvironmentMismatch(error),
+                      environmentMismatchRetries < maxEnvironmentMismatchRetries else {
                     throw error
                 }
-                self.debugLog("[SignInOperation] -29004 environment mismatch (attempt \(attempt + 1)/\(maxEnvironmentMismatchRetries)): clearing ADI state and reprovisioning...")
+
+                environmentMismatchRetries += 1
+                self.debugLog("[SignInOperation] -29004 environment mismatch (attempt \(environmentMismatchRetries)/\(maxEnvironmentMismatchRetries)): rotating identifier + ADI...")
+                // Previous implementation comments retained for traceability; that
+                // clear-ADI-only behavior is superseded because it reused the rejected identifier:
                 // Equivalent to manual "Reset adi.pb" with "Keep Headers" checked:
                 // clear only ADI blob + cache, preserving identifier and header configs.
                 // Do NOT call signOut here: credentials are needed for this attempt.
-                AnisetteDataManager.shared.clearCache()
+                // The current implementation below clears both identifier and ADI instead.
                 AnisetteConfigManager.shared.anisetteAdiBlob = nil
+                AnisetteConfigManager.shared.anisetteIdentifier = nil
+                AnisetteDataManager.shared.clearCache()
+
+                if environmentMismatchRetries < maxEnvironmentMismatchRetries {
+                    try await Task.sleep(nanoseconds: 15_000_000_000)
+                }
             }
         }
-        throw DeveloperPortalError.environmentMismatch(cause: "Exhausted ADI reprovisioning attempts")
     }
 
 

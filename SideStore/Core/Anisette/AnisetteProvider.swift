@@ -7,6 +7,7 @@
 //
 
 import Foundation
+import CryptoKit
 import AnisetteKit
 import SideSign
 
@@ -19,6 +20,59 @@ enum AnisetteProvider {
             debugLog("[AnisetteProvider] Fetching anisette via remote server...")
             return try await fetchRemote(handler: handler)
         }
+    }
+
+    // Mirrors iLoader's RemoteV3AnisetteProvider.resync: send the existing
+    // identifier/ADI plus Apple's SIM, then use the returned Anisette headers
+    // for the immediate retry without replacing the stored ADI identity.
+    static func resyncRemote(sim: String) async throws -> ALTAnisetteData {
+        guard let adiBlobString = AnisetteConfigManager.shared.anisetteAdiBlob,
+              let adiBlob = Data(base64Encoded: adiBlobString),
+              !adiBlob.isEmpty,
+              let serverString = UserDefaults.standard.menuAnisetteURL,
+              let serverURL = URL(string: serverString) else {
+            throw URLError(.badURL)
+        }
+
+        let identifier = await AnisetteConfigManager.shared.resolveDeviceIdentifier()
+        // isideload sends UUID(identifier) and SHA256(identifier bytes) as device_id/md_lu.
+        let identifierBytes = withUnsafeBytes(of: identifier.uuid) { Data($0) }
+        let cleanIdentifier = identifier.uuidString.replacingOccurrences(of: "-", with: "").lowercased()
+        let deviceID = identifier.uuidString.lowercased()
+        let localUserID = SHA256.hash(data: identifierBytes)
+            .map { String(format: "%02x", $0) }
+            .joined()
+        let endpoint = serverURL.appendingPathComponent("v3").appendingPathComponent("get_headers")
+        var request = URLRequest(url: endpoint)
+        request.httpMethod = "POST"
+        request.timeoutInterval = 30
+        request.cachePolicy = .reloadIgnoringLocalCacheData
+        request.setValue("application/json", forHTTPHeaderField: "Content-Type")
+        request.httpBody = try JSONSerialization.data(withJSONObject: [
+            "identifier": cleanIdentifier,
+            "adi_pb": adiBlob.base64EncodedString(),
+            "sim": sim,
+            "device_id": deviceID,
+            "md_lu": localUserID
+        ])
+
+        let (data, response) = try await URLSession.shared.data(for: request)
+        guard let http = response as? HTTPURLResponse, (200..<300).contains(http.statusCode) else {
+            throw URLError(.badServerResponse)
+        }
+        guard var responseHeaders = try JSONSerialization.jsonObject(with: data) as? [String: String] else {
+            throw URLError(.cannotParseResponse)
+        }
+        if responseHeaders["result"] == "GetHeadersError" {
+            throw URLError(.cannotLoadFromNetwork)
+        }
+        responseHeaders.removeValue(forKey: "result")
+
+        // Consume these returned headers in the retried o=init; do not throw them away
+        // and make an ordinary get_headers request, which would omit Apple's SIM.
+        let anisetteData = try SideSign.AnisetteDataManager.parseAnisetteData(from: responseHeaders)
+        SideSign.AnisetteDataManager.shared.clearCache()
+        return anisetteData
     }
 
     private static func serverHeaders(

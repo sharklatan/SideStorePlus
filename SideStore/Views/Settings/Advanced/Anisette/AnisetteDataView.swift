@@ -395,7 +395,7 @@ struct AnisetteDataView: View {
                                 title: "Xcode Version",
                                 headerKey: "X-Xcode-Version",
                                 text: $viewModel.customXcodeVersion,
-                                placeholder: "26.0 (26A242)"
+                                placeholder: "27.0 (27A5218g)"
                             )
                         }
                         .background(Color.settingsRowBackground)

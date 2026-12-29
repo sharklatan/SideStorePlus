@@ -184,7 +184,7 @@ public actor AnisetteConfigManager {
     }
 
     public func resolvedXcodeVersion() async -> String {
-        return loadConfig().customXcodeVersion ?? "26.0 (26A242)"
+        return loadConfig().customXcodeVersion ?? "27.0 (27A5218g)"
     }
     
     public func saveConfig(_ config: AnisetteConfig) {

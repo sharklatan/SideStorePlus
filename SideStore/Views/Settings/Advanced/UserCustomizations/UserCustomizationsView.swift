@@ -1044,13 +1044,22 @@ struct UserCustomizationsView: View {
         let cancelAction = UIAlertAction(title: NSLocalizedString("Cancel", comment: ""), style: .cancel, handler: nil)
         let resetAction = UIAlertAction(title: NSLocalizedString("Reset & Sign Out", comment: ""), style: .destructive) { _ in
             let keepHeaders = contentVC.isKeepHeadersChecked
+            let rotateIdentifier = contentVC.isRotateIdentifierChecked
             Task {
                 await AuthManager.shared.signOut(keepCertificate: true, keepAnisetteData: false, keepAnisetteHeaders: keepHeaders)
-                debugLog("Reset adi.pb (keepAnisetteHeaders: \(keepHeaders)) and signed out")
+                if rotateIdentifier {
+                    AnisetteConfigManager.shared.anisetteAdiBlob = nil
+                    AnisetteConfigManager.shared.anisetteIdentifier = nil
+                    AnisetteDataManager.shared.clearCache()
+                }
+                debugLog("Reset adi.pb (keepAnisetteHeaders: \(keepHeaders), rotateIdentifier: \(rotateIdentifier)) and signed out")
                 if let topVC = UIApplication.shared.topViewController() {
-                    let detail = keepHeaders
-                        ? NSLocalizedString("Signed out of Apple ID. You can now sign back in with fresh provisioning.", comment: "")
-                        : NSLocalizedString("Signed out of Apple ID. Reset adi.pb and header configs to defaults.", comment: "")
+                    let detail = rotateIdentifier
+                        ? NSLocalizedString("Signed out. ADI and device identifier were both rotated.", comment: "")
+                        : (keepHeaders
+                            ? NSLocalizedString("Signed out of Apple ID. You can now sign back in with fresh provisioning.", comment: "")
+                            : NSLocalizedString("Signed out of Apple ID. Reset adi.pb and header configs to defaults.", comment: "")
+                        )
                     ToastView(
                         text: NSLocalizedString("Cleared adi.pb!", comment: ""),
                         detailText: detail

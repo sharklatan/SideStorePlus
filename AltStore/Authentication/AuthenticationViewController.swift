@@ -107,7 +107,7 @@ final class AuthenticationViewController: UIViewController
         row.spacing = 12
 
         let label = UILabel()
-        label.text = NSLocalizedString("Auto-reset ADI on sign-in error", comment: "")
+        label.text = NSLocalizedString("Rotate identity + reset ADI on sign-in error", comment: "")
         label.font = .systemFont(ofSize: 14)
         label.textColor = .white.withAlphaComponent(0.85)
         label.numberOfLines = 0

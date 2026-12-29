@@ -11,10 +11,17 @@ import Foundation
 
 class ResetAdiAlertViewController: UIViewController {
     let headersCheckboxButton = UIButton(type: .system)
+    let identifierCheckboxButton = UIButton(type: .system)
     
     var isKeepHeadersChecked: Bool = true {
         didSet {
             updateButtonImage(headersCheckboxButton, isChecked: isKeepHeadersChecked)
+        }
+    }
+
+    var isRotateIdentifierChecked: Bool = false {
+        didSet {
+            updateButtonImage(identifierCheckboxButton, isChecked: isRotateIdentifierChecked)
         }
     }
     
@@ -29,6 +36,8 @@ class ResetAdiAlertViewController: UIViewController {
         super.viewDidLoad()
         
         isKeepHeadersChecked = UserDefaults.standard.keepAnisetteHeadersAfterLogout
+        isRotateIdentifierChecked = false
+        updateButtonImage(identifierCheckboxButton, isChecked: false)
         
         headersCheckboxButton.tintColor = .systemBlue
         headersCheckboxButton.imageView?.contentMode = .scaleAspectFit
@@ -47,25 +56,58 @@ class ResetAdiAlertViewController: UIViewController {
         let headersTap = UITapGestureRecognizer(target: self, action: #selector(toggleHeadersCheckbox))
         headersLabel.addGestureRecognizer(headersTap)
         
+        identifierCheckboxButton.tintColor = .systemPurple
+        identifierCheckboxButton.imageView?.contentMode = .scaleAspectFit
+        identifierCheckboxButton.setContentHuggingPriority(.required, for: .horizontal)
+        identifierCheckboxButton.setContentCompressionResistancePriority(.required, for: .horizontal)
+        NSLayoutConstraint.activate([
+            identifierCheckboxButton.widthAnchor.constraint(equalToConstant: 24),
+            identifierCheckboxButton.heightAnchor.constraint(equalToConstant: 24)
+        ])
+        identifierCheckboxButton.addTarget(self, action: #selector(toggleIdentifierCheckbox), for: .touchUpInside)
+
         let headersStack = UIStackView(arrangedSubviews: [headersCheckboxButton, headersLabel])
         headersStack.axis = .horizontal
         headersStack.spacing = 8
         headersStack.alignment = .center
         headersStack.translatesAutoresizingMaskIntoConstraints = false
-        
-        view.addSubview(headersStack)
-        
+
+        let identifierLabel = UILabel()
+        identifierLabel.text = NSLocalizedString("Also rotate device identifier", comment: "")
+        identifierLabel.font = .systemFont(ofSize: 14)
+        identifierLabel.isUserInteractionEnabled = true
+        let identifierTap = UITapGestureRecognizer(target: self, action: #selector(toggleIdentifierCheckbox))
+        identifierLabel.addGestureRecognizer(identifierTap)
+
+        let identifierStack = UIStackView(arrangedSubviews: [identifierCheckboxButton, identifierLabel])
+        identifierStack.axis = .horizontal
+        identifierStack.spacing = 8
+        identifierStack.alignment = .center
+        identifierStack.translatesAutoresizingMaskIntoConstraints = false
+
+        let stack = UIStackView(arrangedSubviews: [headersStack, identifierStack])
+        stack.axis = .vertical
+        stack.spacing = 8
+        stack.translatesAutoresizingMaskIntoConstraints = false
+
+        view.addSubview(stack)
+
         NSLayoutConstraint.activate([
-            headersStack.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
-            headersStack.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -4),
-            headersStack.centerXAnchor.constraint(equalTo: view.centerXAnchor)
+            stack.topAnchor.constraint(equalTo: view.topAnchor, constant: 4),
+            stack.bottomAnchor.constraint(equalTo: view.bottomAnchor, constant: -4),
+            stack.leadingAnchor.constraint(equalTo: view.leadingAnchor, constant: 8),
+            stack.trailingAnchor.constraint(equalTo: view.trailingAnchor, constant: -8)
         ])
-        
-        self.preferredContentSize = CGSize(width: 270, height: 32)
+
+        self.preferredContentSize = CGSize(width: 270, height: 64)
     }
     
     @objc func toggleHeadersCheckbox() {
         isKeepHeadersChecked.toggle()
         UserDefaults.standard.keepAnisetteHeadersAfterLogout = isKeepHeadersChecked
+    }
+
+    @objc func toggleIdentifierCheckbox() {
+        isRotateIdentifierChecked.toggle()
     }
 }

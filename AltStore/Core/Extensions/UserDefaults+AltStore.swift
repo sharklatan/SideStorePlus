@@ -353,6 +353,11 @@ public extension UserDefaults
         get { self.bool(forKey: #function) }
         set { self.set(newValue, forKey: #function) }
     }
+    @objc var autoReprovisionOnEnvironmentMismatch: Bool {
+        get { bool(forKey: "autoReprovisionOnEnvironmentMismatch") }
+        set { set(newValue, forKey: "autoReprovisionOnEnvironmentMismatch") }
+    }
+
     @objc var useOnDeviceAnisette: Bool {
         get { self.bool(forKey: #function) }
         set { self.set(newValue, forKey: #function) }

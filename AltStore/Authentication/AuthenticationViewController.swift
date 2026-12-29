@@ -92,9 +92,41 @@ final class AuthenticationViewController: UIViewController
         NotificationCenter.default.addObserver(self, selector: #selector(AuthenticationViewController.textFieldDidChangeText(_:)), name: UITextField.textDidChangeNotification, object: self.appleIDTextField)
         NotificationCenter.default.addObserver(self, selector: #selector(AuthenticationViewController.textFieldDidChangeText(_:)), name: UITextField.textDidChangeNotification, object: self.passwordTextField)
         
+        self.addAutoReprovisionToggle()
         self.update()
     }
-    
+
+    @objc private func autoReprovisionToggleChanged(_ sender: UISwitch) {
+        UserDefaults.standard.autoReprovisionOnEnvironmentMismatch = sender.isOn
+    }
+
+    private func addAutoReprovisionToggle() {
+        let row = UIStackView()
+        row.axis = .horizontal
+        row.alignment = .center
+        row.spacing = 12
+
+        let label = UILabel()
+        label.text = NSLocalizedString("Auto-reset ADI on sign-in error", comment: "")
+        label.font = .systemFont(ofSize: 14)
+        label.textColor = .white.withAlphaComponent(0.85)
+        label.numberOfLines = 0
+
+        let toggle = UISwitch()
+        toggle.isOn = UserDefaults.standard.autoReprovisionOnEnvironmentMismatch
+        toggle.onTintColor = .systemPurple
+        toggle.addTarget(self, action: #selector(autoReprovisionToggleChanged(_:)), for: .valueChanged)
+
+        row.addArrangedSubview(label)
+        row.addArrangedSubview(toggle)
+
+        if let index = self.contentStackView.arrangedSubviews.firstIndex(where: { $0 === self.signInButton }) {
+            self.contentStackView.insertArrangedSubview(row, at: index + 1)
+        } else {
+            self.contentStackView.addArrangedSubview(row)
+        }
+    }
+
     override func viewDidDisappear(_ animated: Bool)
     {
         super.viewDidDisappear(animated)

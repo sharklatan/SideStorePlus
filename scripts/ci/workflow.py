@@ -51,6 +51,8 @@ def runAndGet(cmd, cwd=None):
 def getenv(name, default=""):
     return os.environ.get(name, default)
 
+# Linux ARM64 nightly build: see .github/workflows/nightly.yml for inline
+# Python replacements of macOS-only set-marketing-version and xcodebuild queries.
 # ----------------------------------------------------------
 # SHARED
 # ----------------------------------------------------------

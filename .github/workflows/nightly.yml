@@ -185,7 +185,14 @@ jobs:
           echo "8878c8fb918b4047df94e703346913ba92d5901054095e3d5b7dfa192f9a624e  $RUNNER_TEMP/bin/ldid" | sha256sum -c -
           chmod +x "$RUNNER_TEMP/bin/ldid"
           export PATH="$RUNNER_TEMP/bin:$PATH"
-          make fakesign ipa 2>&1 | tee -a build/logs/build.log
+          make fakesign 2>&1 | tee -a build/logs/build.log
+          # This fork's Makefile ipa target copies "SideStore.app/" instead of
+          # "SideStore.app/." (upstream 41ced8cb fixed it), nesting the app twice.
+          # make fakesign ipa 2>&1 | tee -a build/logs/build.log
+          mkdir -p Payload/SideStore.app
+          cp -R SideStore.xcarchive/Products/Applications/SideStore.app/. Payload/SideStore.app/
+          zip -qr9 SideStore.ipa Payload
+          rm -rf Payload*/
           python3 -c '
           import plistlib, re, sys
           from zipfile import ZipFile

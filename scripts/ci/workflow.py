@@ -52,6 +52,7 @@ def getenv(name, default=""):
     return os.environ.get(name, default)
 
 # Workflow note: Linux ARM64 guest build passes xcconfig flags directly.
+# Workflow note: IPA packaging in nightly.yml mirrors upstream Makefile cp -R .../.
 # Linux ARM64 nightly build: see .github/workflows/nightly.yml for inline
 # Python replacements of macOS-only set-marketing-version and xcodebuild queries.
 # ----------------------------------------------------------

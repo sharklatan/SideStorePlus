@@ -149,14 +149,23 @@ jobs:
         run: |
           mkdir -p build/logs
           rm -rf AltStore/Resources/Icons.xcassets/Modern/*
+          # This fork's Makefile does not append $(XCODEBUILD_FLAGS), so invoke
+          # xcodebuild with the Makefile COMMON_BUILD_SETTINGS plus upstream's Linux flags.
           "$XCODE_RUNNER" --root "$ROOTFS" --ikernel "$IKERNEL" --timeout 5400 \
             -- /bin/bash -ec '
+              set -o pipefail
               cd /work/workspace
-              make -B build XCODEBUILD_FLAGS="-destination generic/platform=iOS \
+              xcodebuild archive -archivePath ./SideStore \
+                -project AltStore.xcodeproj -scheme SideStore -sdk iphoneos \
+                -configuration Release CODE_SIGNING_REQUIRED=NO \
+                AD_HOC_CODE_SIGNING_ALLOWED=YES CODE_SIGNING_ALLOWED=NO \
+                DEVELOPMENT_TEAM=XYZ0123456 ORG_IDENTIFIER=com.SideStore \
+                -destination generic/platform=iOS \
                 -xcconfig /work/openssl.xcconfig \
                 -derivedDataPath /work/DerivedData \
-                -clonedSourcePackagesDirPath /work/SourcePackages -skipPackageUpdates"
-            ' 2>&1 | tee build/logs/build.log
+                -clonedSourcePackagesDirPath /work/SourcePackages -skipPackageUpdates \
+                2>&1 | tee build/logs/build.log
+            '
 
       - name: Unmount guest workspace
         if: always() && steps.xcode.outputs.cleanup != ''

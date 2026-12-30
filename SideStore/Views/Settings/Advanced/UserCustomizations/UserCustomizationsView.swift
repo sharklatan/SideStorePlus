@@ -1050,7 +1050,9 @@ struct UserCustomizationsView: View {
                 if rotateIdentifier {
                     AnisetteConfigManager.shared.anisetteAdiBlob = nil
                     AnisetteConfigManager.shared.anisetteIdentifier = nil
-                    AnisetteDataManager.shared.clearCache()
+                    // Qualified with SideSign because this view does not import SideSign directly.
+                    // AnisetteDataManager.shared.clearCache()
+                    SideSign.AnisetteDataManager.shared.clearCache()
                 }
                 debugLog("Reset adi.pb (keepAnisetteHeaders: \(keepHeaders), rotateIdentifier: \(rotateIdentifier)) and signed out")
                 if let topVC = UIApplication.shared.topViewController() {

@@ -26,10 +26,13 @@ enum AnisetteProvider {
     // identifier/ADI plus Apple's SIM, then use the returned Anisette headers
     // for the immediate retry without replacing the stored ADI identity.
     static func resyncRemote(sim: String) async throws -> ALTAnisetteData {
+        let serverString = UserDefaults.standard.menuAnisetteURL
+        // Previous code used `guard let serverString = UserDefaults.standard.menuAnisetteURL`,
+        // but menuAnisetteURL is a non-optional String; Swift rejected the optional binding.
         guard let adiBlobString = AnisetteConfigManager.shared.anisetteAdiBlob,
               let adiBlob = Data(base64Encoded: adiBlobString),
               !adiBlob.isEmpty,
-              let serverString = UserDefaults.standard.menuAnisetteURL,
+              !serverString.isEmpty,
               let serverURL = URL(string: serverString) else {
             throw URLError(.badURL)
         }

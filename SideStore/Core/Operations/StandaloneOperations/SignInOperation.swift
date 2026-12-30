@@ -173,8 +173,10 @@ final class SignInOperation: BaseStandaloneOperation<StandaloneOperationContext,
             if self.isCancelled { throw OperationError.cancelled }
 
             let anisetteData: ALTAnisetteData
-            if let resyncedAnisetteData {
-                anisetteData = resyncedAnisetteData
+            // `if let resyncedAnisetteData` shadowed the optional as a non-optional let,
+            // so clearing the stored resync value failed to compile. Use a separate binding.
+            if let resynced = resyncedAnisetteData {
+                anisetteData = resynced
                 resyncedAnisetteData = nil
             } else {
                 anisetteData = try await self.getAnisetteData()

@@ -23,7 +23,10 @@ concurrency:
 
 jobs:
   build:
-    runs-on: xcode-27
+    # Linux ARM64 build using iDroid/Xcode guest (upstream build.yml approach).
+    # iDroid is headless: simulator tests are not run in this job.
+    runs-on: ubuntu-24.04-arm
+    timeout-minutes: 120
     env:
       DEPLOY_KEY: ${{ secrets.CROSS_REPO_PUSH_KEY }}
       GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
@@ -62,8 +65,15 @@ jobs:
           )
           echo "should_skip=$SHOULD_SKIP" >> $GITHUB_OUTPUT
 
-      - run: brew install ldid xcbeautify
+      - name: Prepare Xcode 27.3 and Swift packages in iDroid
         if: steps.build_gate.outputs.should_skip != 'true'
+        id: xcode
+        uses: owngoal-dev/xcodebuild-linux-action-arm64@06cedbf79494d5093870bc0a1c5e0f9b0b9dceef # v1
+        with:
+          toolchain-sha256: c04a30720cd197c880d288b67346fccc023b634e8106d0053c4f115c22db745d
+          toolchain-extras-sha256: d3fcf4389ee0edd6821f0884a521d584800cf27ec87fbd7c8c39c7f52e9a3576
+          prepare-swiftpm: "true"
+          enable-network: "true"
 
       # --------------------------------------------------
       # runtime env setup
@@ -80,121 +90,113 @@ jobs:
               "$BUILD_NUM" \
               "$SHORT_COMMIT")
 
-          python3 scripts/ci/workflow.py set-marketing-version "$NORMALIZED_VERSION"
+          # Linux-safe equivalent of workflow.py set-marketing-version (BSD sed -i '' is macOS-only).
+          python3 -c '
+          import pathlib, re, sys
+          p = pathlib.Path("Build.xcconfig")
+          s, n = re.subn(r"^MARKETING_VERSION = .+$", "MARKETING_VERSION = " + sys.argv[1], p.read_text(), flags=re.M)
+          if n != 1: raise SystemExit("Expected one MARKETING_VERSION setting")
+          p.write_text(s)
+          ' "$NORMALIZED_VERSION"
 
           echo "BUILD_NUM=$BUILD_NUM" | tee -a $GITHUB_ENV
           echo "SHORT_COMMIT=$SHORT_COMMIT" | tee -a $GITHUB_ENV
           echo "MARKETING_VERSION=$NORMALIZED_VERSION" | tee -a $GITHUB_ENV
 
-      - name: Setup Xcode
+      - name: Provide lowercase OpenSSL headers for RemotePairingKit
         if: steps.build_gate.outputs.should_skip != 'true'
-        uses: maxim-lobanov/setup-xcode@v1.6.0
-        with:
-          xcode-version: "27.2"
+        shell: bash
+        working-directory: ${{ steps.xcode.outputs.root }}/work
+        run: |
+          headers=SourcePackages/artifacts/remotepairingkit/OpenSSL/OpenSSL.xcframework/ios-arm64/OpenSSL.framework/Headers
+          mkdir -p ci-include
+          ln -sfn "../$headers" ci-include/openssl
+          if [ ! -f ci-include/openssl/ssl.h ]; then
+            echo "::error::Missing iOS arm64 OpenSSL header at /work/$headers/ssl.h"
+            exit 1
+          fi
+          echo 'HEADER_SEARCH_PATHS = $(inherited) /work/ci-include' > openssl.xcconfig
 
-      - name: Restore Cache (exact)
-        if: steps.build_gate.outputs.should_skip != 'true'
-        id: xcode-cache-exact
-        uses: actions/cache/restore@v3
+      - name: Cache guest build data
+        if: >-
+          !cancelled() && steps.build_gate.outputs.should_skip != 'true' &&
+          !contains(github.event.head_commit.message, '[--clean-build]')
+        uses: actions/cache@v6
         with:
           path: |
-            ~/Library/Developer/Xcode/DerivedData
-            ~/Library/Caches/org.swift.swiftpm
-          key: xcode-build-cache-${{ github.ref_name }}-${{ github.sha }}
+            ${{ steps.xcode.outputs.root }}/work/DerivedData
+            ${{ steps.xcode.outputs.root }}/private/var/root/Library/Caches/org.swift.swiftpm
+          key: idroid-27.3-${{ hashFiles('AltStore.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}-${{ github.sha }}
+          restore-keys: |
+            idroid-27.3-${{ hashFiles('AltStore.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved') }}-
 
-      - name: Restore Cache (last)
-        if: >
-          steps.build_gate.outputs.should_skip != 'true' &&
-          steps.xcode-cache-exact.outputs.cache-hit != 'true'
-        id: xcode-cache-fallback
-        uses: actions/cache/restore@v3
-        with:
-          path: |
-            ~/Library/Developer/Xcode/DerivedData
-            ~/Library/Caches/org.swift.swiftpm
-          key: xcode-build-cache-${{ github.ref_name }}-
-
-      # --------------------------------------------------
-      # build and test
-      # --------------------------------------------------
       - name: Clean
         if: steps.build_gate.outputs.should_skip != 'true' && contains(github.event.head_commit.message, '[--clean-build]')
         run: |
           python3 scripts/ci/workflow.py clean
-          python3 scripts/ci/workflow.py clean-derived-data
-          python3 scripts/ci/workflow.py clean-spm-cache
 
-      - name: Boot simulator (async)
-        if: >
-          steps.build_gate.outputs.should_skip != 'true' &&
-          vars.ENABLE_TESTS == '1' &&
-          vars.ENABLE_TESTS_RUN == '1'
+      # --------------------------------------------------
+      # build and package
+      # --------------------------------------------------
+      - name: Archive SideStore for iOS
+        if: steps.build_gate.outputs.should_skip != 'true'
+        id: archive
+        shell: bash
+        env:
+          XCODE_RUNNER: ${{ steps.xcode.outputs.runner }}
+          ROOTFS: ${{ steps.xcode.outputs.root }}
+          IKERNEL: ${{ steps.xcode.outputs.ikernel }}
         run: |
           mkdir -p build/logs
-          python3 scripts/ci/workflow.py boot-sim-async "iPhone 17 Pro"
+          rm -rf AltStore/Resources/Icons.xcassets/Modern/*
+          "$XCODE_RUNNER" --root "$ROOTFS" --ikernel "$IKERNEL" --timeout 5400 \
+            -- /bin/bash -ec '
+              cd /work/workspace
+              make -B build XCODEBUILD_FLAGS="-destination generic/platform=iOS \
+                -xcconfig /work/openssl.xcconfig \
+                -derivedDataPath /work/DerivedData \
+                -clonedSourcePackagesDirPath /work/SourcePackages -skipPackageUpdates"
+            ' 2>&1 | tee build/logs/build.log
 
-      - name: Pre-populate Binary Artifacts
-        run: |
-          ARTIFACTS_DIR="$HOME/Library/Caches/org.swift.swiftpm/artifacts"
-          mkdir -p "$ARTIFACTS_DIR"
+      - name: Unmount guest workspace
+        if: always() && steps.xcode.outputs.cleanup != ''
+        env:
+          CLEANUP: ${{ steps.xcode.outputs.cleanup }}
+        run: bash "$CLEANUP"
 
-          OPENSSL_FILE="$ARTIFACTS_DIR/https___github_com_krzyzanowskim_OpenSSL_releases_download_3_6_2000_OpenSSL_xcframework_zip"
-          if [ ! -f "$OPENSSL_FILE" ]; then
-            curl -fsSL "https://github.com/krzyzanowskim/OpenSSL/releases/download/3.6.2000/OpenSSL.xcframework.zip" -o "$OPENSSL_FILE"
-          fi
-
-          UNICORN_FILE="$ARTIFACTS_DIR/https___github_com_mahee96_unicorn_releases_download_2_1_4_multiarch_Unicorn_xcframework_zip"
-          if [ ! -f "$UNICORN_FILE" ]; then
-            curl -fsSL "https://github.com/mahee96/unicorn/releases/download/2.1.4-multiarch/Unicorn.xcframework.zip" -o "$UNICORN_FILE"
-          fi
-
-      - name: Build
+      - name: Sign and package IPA and debug symbols on Linux
         if: steps.build_gate.outputs.should_skip != 'true'
-        id: build
+        id: package
+        shell: bash
+        run: |
+          sudo apt-get install -y --no-install-recommends make zip unzip
+          mkdir -p "$RUNNER_TEMP/bin"
+          curl -fsSL --retry 3 -o "$RUNNER_TEMP/bin/ldid" \
+            https://github.com/ProcursusTeam/ldid/releases/download/v2.1.5-procursus8/ldid_linux_aarch64
+          echo "8878c8fb918b4047df94e703346913ba92d5901054095e3d5b7dfa192f9a624e  $RUNNER_TEMP/bin/ldid" | sha256sum -c -
+          chmod +x "$RUNNER_TEMP/bin/ldid"
+          export PATH="$RUNNER_TEMP/bin:$PATH"
+          make fakesign ipa 2>&1 | tee -a build/logs/build.log
+          python3 -c '
+          import plistlib, re, sys
+          from zipfile import ZipFile
+          with ZipFile("SideStore.ipa") as ipa:
+              info = plistlib.loads(ipa.read("Payload/SideStore.app/Info.plist"))
+          ident = info["CFBundleIdentifier"]
+          if not re.fullmatch(r"[A-Za-z0-9.-]+", ident):
+              raise SystemExit("Invalid CFBundleIdentifier")
+          print("IPA bundle id:", ident)
+          '
+          test -d SideStore.xcarchive/dSYMs/SideStore.app.dSYM
+          zip -qr9 SideStore.dSYMs.zip SideStore.xcarchive/dSYMs
+
+      - name: Archive build logs
+        if: >-
+          !cancelled() && steps.build_gate.outputs.should_skip != 'true' &&
+          steps.archive.outcome != 'skipped'
         env:
           BUILD_LOG_ZIP_PASSWORD: ${{ secrets.BUILD_LOG_ZIP_PASSWORD }}
-        run: |
-          python3 scripts/ci/workflow.py build; STATUS=$?
-          python3 scripts/ci/workflow.py encrypt-build
-          echo "encrypted=true" >> $GITHUB_OUTPUT
-          exit $STATUS
-
-      - name: Tests Build
-        if: >
-          steps.build_gate.outputs.should_skip != 'true' &&
-          vars.ENABLE_TESTS == '1' &&
-          vars.ENABLE_TESTS_BUILD == '1'
-        id: test-build
-        env:
-          BUILD_LOG_ZIP_PASSWORD: ${{ secrets.BUILD_LOG_ZIP_PASSWORD }}
-        run: |
-          python3 scripts/ci/workflow.py tests-build; STATUS=$?
-          python3 scripts/ci/workflow.py encrypt-tests-build
-          exit $STATUS
-
-      - name: Save Cache
-        if: >
-          steps.build_gate.outputs.should_skip != 'true' &&
-          steps.xcode-cache-fallback.outputs.cache-hit != 'true'
-        uses: actions/cache/save@v3
-        with:
-          path: |
-            ~/Library/Developer/Xcode/DerivedData
-            ~/Library/Caches/org.swift.swiftpm
-          key: xcode-build-cache-${{ github.ref_name }}-${{ github.sha }}
-
-      - name: Tests Run
-        if: >
-          steps.build_gate.outputs.should_skip != 'true' &&
-          vars.ENABLE_TESTS == '1' &&
-          vars.ENABLE_TESTS_RUN == '1'
-        id: test-run
-        env:
-          BUILD_LOG_ZIP_PASSWORD: ${{ secrets.BUILD_LOG_ZIP_PASSWORD }}
-        run: |
-          python3 scripts/ci/workflow.py tests-run "iPhone 17 Pro"; STATUS=$?
-          python3 scripts/ci/workflow.py encrypt-tests-run
-          exit $STATUS
+        run: python3 scripts/ci/workflow.py encrypt-build
 
       # --------------------------------------------------
       # artifacts
@@ -204,24 +206,6 @@ jobs:
         with:
           name: build-logs-${{ env.MARKETING_VERSION }}.zip
           path: build-logs.zip
-
-      - uses: actions/upload-artifact@v4
-        if: >
-          steps.build_gate.outputs.should_skip != 'true' &&
-          vars.ENABLE_TESTS == '1' &&
-          vars.ENABLE_TESTS_BUILD == '1'
-        with:
-          name: tests-build-logs-${{ env.SHORT_COMMIT }}.zip
-          path: tests-build-logs.zip
-
-      - uses: actions/upload-artifact@v4
-        if: >
-          steps.build_gate.outputs.should_skip != 'true' &&
-          vars.ENABLE_TESTS == '1' &&
-          vars.ENABLE_TESTS_RUN == '1'
-        with:
-          name: tests-run-logs-${{ env.SHORT_COMMIT }}.zip
-          path: tests-run-logs.zip
 
       - uses: actions/upload-artifact@v4
         if: steps.build_gate.outputs.should_skip != 'true'
@@ -245,10 +229,13 @@ jobs:
       - name: Generate Metadata
         if: steps.build_gate.outputs.should_skip != 'true'
         run: |
-          python3 scripts/ci/workflow.py dump-project-settings
-          PRODUCT_NAME=$(python3 scripts/ci/workflow.py read-product-name)
-          BUNDLE_ID=$(python3 scripts/ci/workflow.py read-bundle-id)
-          IPA_NAME="$PRODUCT_NAME.ipa"
+          IPA_NAME="SideStore.ipa"
+          BUNDLE_ID=$(python3 -c '
+          import plistlib
+          from zipfile import ZipFile
+          with ZipFile("SideStore.ipa") as ipa:
+              print(plistlib.loads(ipa.read("Payload/SideStore.app/Info.plist"))["CFBundleIdentifier"])
+          ')
 
           python3 scripts/ci/workflow.py generate-metadata \
             "$CHANNEL" \
@@ -269,7 +256,6 @@ jobs:
             "$SOURCE_JSON" \
             "$CHANNEL" \
             "$MARKETING_VERSION"
-      
 
       # --------------------------------------------------
       # upload release to GH
